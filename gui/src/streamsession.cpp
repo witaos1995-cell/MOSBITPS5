@@ -14,6 +14,10 @@
 #include <QKeyEvent>
 #include <QMutexLocker>
 #include <QtMath>
+#include <QFile>
+#include <QDir>
+#include <QDateTime>
+#include <QStandardPaths>
 #include <atomic>
 
 #include <algorithm>
@@ -1401,7 +1405,13 @@ void StreamSession::InitAudio(unsigned int channels, unsigned int rate)
 	spec.channels = channels;
 	spec.format = AUDIO_S16SYS;
 	audio_out_sample_size = sizeof(int16_t) * channels;
-	spec.samples = audio_buffer_size / audio_out_sample_size;
+	// Mosbit 1.1: periodo de 10 ms; el colchon (objetivo = audio_buffer_size) lo maneja MosbitJitter
+	spec.samples = (Uint16)(rate / 100);
+	spec.callback = &StreamSession::AudioOutCallback;
+	spec.userdata = this;
+	mosbit_jitter.init((int)channels, (int)rate, 1000.0 * (double)audio_buffer_size / (double)audio_out_sample_size / (double)rate);
+	mosbit_log_underruns = mosbit_log_trims = 0;
+	mosbit_log_timer.start();
 
 	SDL_AudioSpec obtained;
 	audio_out = SDL_OpenAudioDevice(audio_out_device_name.isEmpty() ? nullptr : qUtf8Printable(audio_out_device_name), false, &spec, &obtained, false);
@@ -1963,18 +1973,6 @@ void StreamSession::PushAudioFrame(int16_t *og_buf, size_t samples_count)
 
 	QByteArray buf((int)(samples_count * audio_out_sample_size), 0);
 
-	// qDebug() << "Audio queue" << (SDL_GetQueuedAudioSize(audio_out) / audio_out_sample_size / samples_count) * 10 << "ms";
-	// If the SDL queue runs away, drop the stale backlog and resume from the latest frame.
-	if(SDL_GetQueuedAudioSize(audio_out) > 3 * audio_buffer_size)
-	{
-		CHIAKI_LOGW(log.GetChiakiLog(), "Audio queue exceeded latency threshold, clearing queued audio");
-		SDL_ClearQueuedAudio(audio_out);
-		QMutexLocker locker(&audio_out_ring_mutex);
-		audio_out_ring_read_pos = 0;
-		audio_out_ring_write_pos = 0;
-		audio_out_ring_fill = 0;
-		audio_out_overflow_logged = false;
-	}
 	if(audio_volume < SDL_MIX_MAXVOLUME)
 		SDL_MixAudioFormat((uint8_t *)buf.data(), (uint8_t *)og_buf, AUDIO_S16SYS, buf.size(), audio_volume);
 	else
@@ -2012,42 +2010,9 @@ queue_audio:
 
 void StreamSession::QueueAudioOutData(const QByteArray &audio_data)
 {
-	{
-		QMutexLocker locker(&audio_out_ring_mutex);
-		size_t capacity = (size_t)audio_out_ring_buf.size();
-		size_t data_size = (size_t)audio_data.size();
-		if(capacity == 0 || data_size == 0)
-			return;
-
-		const char *data = audio_data.constData();
-		if(data_size >= capacity)
-		{
-			data += data_size - capacity;
-			data_size = capacity;
-			audio_out_ring_read_pos = 0;
-			audio_out_ring_write_pos = 0;
-			audio_out_ring_fill = 0;
-		}
-		else if(data_size > capacity - audio_out_ring_fill)
-		{
-			size_t bytes_to_drop = data_size - (capacity - audio_out_ring_fill);
-			audio_out_ring_read_pos = (audio_out_ring_read_pos + bytes_to_drop) % capacity;
-			audio_out_ring_fill -= bytes_to_drop;
-			if(!audio_out_overflow_logged)
-			{
-				CHIAKI_LOGW(log.GetChiakiLog(), "Audio output ring overflow, dropping stale queued audio");
-				audio_out_overflow_logged = true;
-			}
-		}
-
-		size_t first_copy = qMin(data_size, capacity - audio_out_ring_write_pos);
-		memcpy(audio_out_ring_buf.data() + audio_out_ring_write_pos, data, first_copy);
-		if(data_size > first_copy)
-			memcpy(audio_out_ring_buf.data(), data + first_copy, data_size - first_copy);
-		audio_out_ring_write_pos = (audio_out_ring_write_pos + data_size) % capacity;
-		audio_out_ring_fill += data_size;
-	}
-
+	if(audio_out_sample_size == 0 || audio_data.isEmpty())
+		return;
+	mosbit_jitter.push(reinterpret_cast<const int16_t *>(audio_data.constData()), (size_t)audio_data.size() / audio_out_sample_size);
 	{
 		QMutexLocker lock(&audio_out_drain_mutex);
 		audio_out_drain_requested = true;
@@ -2055,50 +2020,40 @@ void StreamSession::QueueAudioOutData(const QByteArray &audio_data)
 	audio_out_drain_wait.wakeOne();
 }
 
+void StreamSession::AudioOutCallback(void *userdata, uint8_t *stream, int len)
+{
+	StreamSession *self = static_cast<StreamSession *>(userdata);
+	const size_t ss = self->audio_out_sample_size ? self->audio_out_sample_size : 4;
+	self->mosbit_jitter.pull(reinterpret_cast<int16_t *>(stream), (size_t)len / ss);
+}
+
+// Mosbit 1.1: ya no hay cola de SDL; este hilo solo deja el registro de audio (fuera del hilo de audio)
 void StreamSession::DrainAudioOutRingBuffer()
 {
-	const size_t target_queue_size = audio_buffer_size * 2;
-
-	while(audio_out)
+	if(!audio_out || !mosbit_log_timer.isValid())
+		return;
+	MosbitJitterStats st = mosbit_jitter.stats();
+	const bool cambio = st.underruns != mosbit_log_underruns;
+	if(!cambio && mosbit_log_timer.elapsed() < 30000)
+		return;
+	if(cambio)
+		CHIAKI_LOGW(log.GetChiakiLog(), "Mosbit audio: corte suave #%llu (colchon %.0f ms, objetivo %.0f ms)", (unsigned long long)st.underruns, st.fillMs, st.targetMs);
+	const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+	QDir().mkpath(dir);
+	QFile f(dir + "/mosbit_audio_registro.txt");
+	if(f.exists() && f.size() > 1024 * 1024)
+		f.remove();
+	if(f.open(QIODevice::Append | QIODevice::Text))
 	{
-		if(SDL_GetQueuedAudioSize(audio_out) > 3 * audio_buffer_size)
-		{
-			CHIAKI_LOGW(log.GetChiakiLog(), "Audio queue exceeded latency threshold, clearing queued audio");
-			SDL_ClearQueuedAudio(audio_out);
-			QMutexLocker locker(&audio_out_ring_mutex);
-			audio_out_ring_read_pos = 0;
-			audio_out_ring_write_pos = 0;
-			audio_out_ring_fill = 0;
-			audio_out_overflow_logged = false;
-		}
-
-		if(SDL_GetQueuedAudioSize(audio_out) >= target_queue_size)
-			break;
-
-		QByteArray audio_chunk;
-		{
-			QMutexLocker locker(&audio_out_ring_mutex);
-			if(audio_out_ring_fill == 0)
-			{
-				audio_out_overflow_logged = false;
-				return;
-			}
-
-			size_t capacity = (size_t)audio_out_ring_buf.size();
-			size_t remaining_target = target_queue_size - SDL_GetQueuedAudioSize(audio_out);
-			size_t chunk_size = qMin(audio_out_ring_fill, qMin(remaining_target, capacity - audio_out_ring_read_pos));
-			audio_chunk = QByteArray(audio_out_ring_buf.constData() + audio_out_ring_read_pos, (int)chunk_size);
-			audio_out_ring_read_pos = (audio_out_ring_read_pos + chunk_size) % capacity;
-			audio_out_ring_fill -= chunk_size;
-		}
-
-		if(SDL_QueueAudio(audio_out, audio_chunk.constData(), (Uint32)audio_chunk.size()) < 0)
-		{
-			CHIAKI_LOGE(log.GetChiakiLog(), "Failed to queue audio frame: %s", SDL_GetError());
-			SDL_ClearQueuedAudio(audio_out);
-			break;
-		}
+		const QString linea = QString("%1  cortes suaves: %2  ajustes: %3  colchon: %4 ms  objetivo: %5 ms%6\n")
+			.arg(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss"))
+			.arg(st.underruns).arg(st.trims).arg(st.fillMs, 0, 'f', 0).arg(st.targetMs, 0, 'f', 0)
+			.arg(cambio ? "  <- la red se atraso (salio con fundido, sin clic)" : "");
+		f.write(linea.toUtf8());
 	}
+	mosbit_log_underruns = st.underruns;
+	mosbit_log_trims = st.trims;
+	mosbit_log_timer.restart();
 }
 
 void StreamSession::StartAudioOutDrainThread()

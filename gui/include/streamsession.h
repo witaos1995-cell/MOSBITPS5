@@ -31,6 +31,7 @@
 #include "sessionlog.h"
 #include "controllermanager.h"
 #include "settings.h"
+#include "mosbit_jitter.h"
 
 #include <QObject>
 #include <QImage>
@@ -301,6 +302,11 @@ class StreamSession : public QObject
 		void AudioOutDrainThreadMain();
 		void QueueAudioOutData(const QByteArray &audio_data);
 		void DrainAudioOutRingBuffer();
+		// Mosbit 1.1: la tarjeta de sonido pide el audio (callback) a un colchon sin clics
+		static void AudioOutCallback(void *userdata, uint8_t *stream, int len);
+		MosbitJitter mosbit_jitter;
+		uint64_t mosbit_log_underruns = 0, mosbit_log_trims = 0;
+		QElapsedTimer mosbit_log_timer;
 		void PushAudioFrame(int16_t *buf, size_t samples_count);
 		void PushHapticsFrame(uint8_t *buf, size_t buf_size);
 		void CantDisplayMessage(bool cant_display);
