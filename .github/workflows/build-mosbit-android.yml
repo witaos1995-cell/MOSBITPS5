@@ -24,6 +24,7 @@ jobs:
 
       - name: Herramientas (Python para nanopb, NDK)
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler > /dev/null
           python3 -m pip install --user protobuf grpcio-tools
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0" > /dev/null
