@@ -1,0 +1,70 @@
+name: Compilar Mosbit PS5 para Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ android ]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: APK + prueba en emulador
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Herramientas (Python para nanopb, NDK)
+        run: |
+          python3 -m pip install --user protobuf grpcio-tools
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - name: Compilar APK (release sin firmar)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          ls -la app/build/outputs/apk/release/
+
+      - name: Firma temporal solo para la prueba en emulador
+        run: |
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          keytool -genkeypair -keystore /tmp/prueba.jks -alias prueba -keyalg RSA -keysize 2048 -validity 30 -storepass prueba -keypass prueba -dname "CN=prueba" > /dev/null 2>&1
+          "$BT/apksigner" sign --ks /tmp/prueba.jks --ks-pass pass:prueba --out /tmp/mosbit-prueba.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$BT/apksigner" verify --print-certs /tmp/mosbit-prueba.apk
+          "$BT/aapt2" dump badging /tmp/mosbit-prueba.apk | head -5
+          unzip -l /tmp/mosbit-prueba.apk | grep "lib/" || true
+          mkdir -p salida && cp android/app/build/outputs/apk/release/app-release-unsigned.apk salida/
+          cp "$BT/lib/apksigner.jar" salida/
+
+      - name: Activar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Prueba en emulador (Android 14, x86_64)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash .github/mosbit-android-prueba.sh /tmp/mosbit-prueba.apk salida
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Mosbit-PS5-Android
+          path: salida/

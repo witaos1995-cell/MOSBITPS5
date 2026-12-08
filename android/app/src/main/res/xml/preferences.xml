@@ -3,6 +3,49 @@
     xmlns:tools="http://schemas.android.com/tools"
     xmlns:android="http://schemas.android.com/apk/res/android">
     <PreferenceCategory
+        app:key="category_mosbit"
+        app:title="Mosbit">
+        <SwitchPreference
+            app:key="mosbit_activado"
+            app:defaultValue="true"
+            app:title="Mosbit activado"
+            app:summary="Pasos realzados, balas propias controladas y juego nivelado" />
+        <SwitchPreference
+            app:key="mosbit_solo_audio"
+            app:defaultValue="true"
+            app:title="Solo audio"
+            app:summary="Juegas en la TV y escuchas por el celular. Sigue sonando con la pantalla apagada." />
+        <SeekBarPreference
+            app:key="mosbit_pasos"
+            app:defaultValue="18"
+            android:max="18"
+            app:min="0"
+            app:showSeekBarValue="true"
+            app:title="Pasos (dB de realce)" />
+        <SeekBarPreference
+            app:key="mosbit_alcance"
+            app:defaultValue="40"
+            android:max="100"
+            app:min="0"
+            app:showSeekBarValue="true"
+            app:title="Alcance de pasos (%)" />
+        <SeekBarPreference
+            app:key="mosbit_balas"
+            app:defaultValue="4"
+            android:max="24"
+            app:min="0"
+            app:showSeekBarValue="true"
+            app:title="Balas propias (dB menos)" />
+        <SeekBarPreference
+            app:key="mosbit_juego"
+            app:defaultValue="12"
+            android:max="18"
+            app:min="0"
+            app:showSeekBarValue="true"
+            app:title="Juego (dB menos)" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
         app:key="category_general"
         app:title="@string/preferences_category_title_general">
         <Preference

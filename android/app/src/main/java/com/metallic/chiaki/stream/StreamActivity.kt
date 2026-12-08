@@ -75,6 +75,18 @@ class StreamActivity : AppCompatActivity()
 		binding = ActivityStreamBinding.inflate(layoutInflater)
 		setContentView(binding.root)
 
+		// Mosbit: aplicar ajustes del motor y modo solo audio antes de conectar
+		val mosbitPrefs = Preferences(this)
+		mosbitPrefs.aplicarMosbit()
+		soloAudio = mosbitPrefs.mosbitSoloAudio
+		if(soloAudio)
+		{
+			binding.mosbitPanel.isVisible = true
+			viewModel.setOnScreenControlsEnabled(false)
+			viewModel.setTouchpadOnlyEnabled(false)
+			mosbitHandler.post(mosbitTick)
+		}
+
 		WindowCompat.setDecorFitsSystemWindows(window, false)
 		insetsController = WindowCompat.getInsetsController(window, window.decorView)
 		insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -163,13 +175,41 @@ class StreamActivity : AppCompatActivity()
 	override fun onPause()
 	{
 		super.onPause()
-		viewModel.session.pause()
+		if(soloAudio)
+			MosbitAudioService.iniciar(this)   // Mosbit: sigue sonando con la pantalla apagada
+		else
+			viewModel.session.pause()
 	}
 
 	override fun onDestroy()
 	{
 		super.onDestroy()
 		controlsJob?.cancel()
+		mosbitHandler.removeCallbacks(mosbitTick)
+		if(soloAudio && isFinishing)
+		{
+			viewModel.session.shutdown()
+			MosbitAudioService.detener(this)
+		}
+	}
+
+	// ===== Mosbit =====
+	private var soloAudio = false
+	private val mosbitHandler = Handler(Looper.getMainLooper())
+	private val mosbitTick = object : Runnable {
+		override fun run()
+		{
+			val conectado = viewModel.session.state.value == StreamStateConnected
+			binding.mosbitEstado.text = if(conectado) "Conectado · el sonido de la consola pasa por Mosbit" else "Conectando con la consola…"
+			if(conectado)
+			{
+				val pico = com.metallic.chiaki.lib.Mosbit.picoSalidaDb
+				binding.mosbitDatos.text = if(pico > -100f)
+					"Pasos realzados: ${com.metallic.chiaki.lib.Mosbit.pasosDetectados}  ·  Salida: ${pico.toInt()} dB"
+				else "Esperando sonido del juego…"
+			}
+			mosbitHandler.postDelayed(this, 1000)
+		}
 	}
 
 	private fun reconnect()

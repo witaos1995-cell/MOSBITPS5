@@ -98,6 +98,10 @@ private class ChiakiNative
 		@JvmStatic external fun discoveryServiceWakeup(ptr: Long, host: String, userCredential: Long, ps5: Boolean)
 		@JvmStatic external fun registStart(result: CreateResult, registInfo: RegistInfo, javaLog: ChiakiLog, javaRegist: Regist)
 		@JvmStatic external fun registStop(ptr: Long)
+		@JvmStatic external fun mosbitSetParams(enabled: Boolean, pasos: Float, alcance: Float, balas: Float, juego: Float)
+		@JvmStatic external fun mosbitSetSoloAudio(solo: Boolean)
+		@JvmStatic external fun mosbitPasos(): Int
+		@JvmStatic external fun mosbitPicoDb(): Float
 		@JvmStatic external fun registFree(ptr: Long)
 	}
 }
@@ -531,4 +535,18 @@ class Regist(
 	{
 		callback(event)
 	}
+}
+
+// Mosbit: motor de audio (pasos, balas, juego) y modo solo audio
+object Mosbit
+{
+	/** pasos 0..18 dB, alcance 0..100 %, balas 0..24 dB de reduccion, juego 0..18 dB de reduccion */
+	fun configurar(activado: Boolean, soloAudio: Boolean, pasosDb: Int, alcancePct: Int, balasDb: Int, juegoDb: Int)
+	{
+		ChiakiNative.mosbitSetSoloAudio(soloAudio)
+		ChiakiNative.mosbitSetParams(activado, pasosDb.coerceIn(0, 18) / 18f, alcancePct.coerceIn(0, 100) / 100f,
+			balasDb.coerceIn(0, 24) / 24f, juegoDb.coerceIn(0, 18) / 18f)
+	}
+	val pasosDetectados: Int get() = ChiakiNative.mosbitPasos()
+	val picoSalidaDb: Float get() = ChiakiNative.mosbitPicoDb()
 }

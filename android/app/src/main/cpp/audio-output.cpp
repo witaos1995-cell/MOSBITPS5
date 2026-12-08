@@ -9,6 +9,8 @@
 
 #include <oboe/Oboe.h>
 
+#include "mosbit/mosbit_engine.h"
+
 #define BUFFER_CHUNK_SIZE 1024
 #define BUFFER_CHUNKS_COUNT 32
 
@@ -57,6 +59,8 @@ extern "C" void android_chiaki_audio_output_free(void *audio_output)
 extern "C" void android_chiaki_audio_output_settings(uint32_t channels, uint32_t rate, void *audio_output)
 {
 	auto ao = reinterpret_cast<AudioOutput *>(audio_output);
+	mosbit::global().setFormat((int)channels, (double)rate);
+	CHIAKI_LOGI(ao->log, "Mosbit: motor listo (%u canales, %u Hz)", channels, rate);
 
 	oboe::AudioStreamBuilder builder;
 	builder.setPerformanceMode(oboe::PerformanceMode::LowLatency)
@@ -83,6 +87,7 @@ extern "C" void android_chiaki_audio_output_frame(int16_t *buf, size_t samples_c
 {
 	auto ao = reinterpret_cast<AudioOutput *>(audio_output);
 
+	mosbit::global().process(buf, samples_count);   // Mosbit: procesa antes del bufer de salida
 	size_t buf_size = samples_count * sizeof(int16_t);
 	size_t pushed = ao->buf.Push(reinterpret_cast<uint8_t *>(buf), buf_size);
 	if(pushed < buf_size)

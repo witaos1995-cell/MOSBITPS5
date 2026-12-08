@@ -18,6 +18,8 @@
 #include "video-decoder.h"
 #include "audio-decoder.h"
 #include "audio-output.h"
+
+extern int mosbit_solo_audio(void);
 #include "log.h"
 #include "chiaki-jni.h"
 
@@ -271,6 +273,14 @@ JNIEXPORT void JNICALL JNI_FCN(sessionCreate)(JNIEnv *env, jobject obj, jobject 
 	connect_info.video_profile.codec = (ChiakiCodec)target_value;
 
 	connect_info.video_profile_auto_downgrade = true;
+
+	// Mosbit: modo solo audio. La consola manda el video minimo y se descarta antes de procesarlo.
+	if(mosbit_solo_audio())
+	{
+		connect_info.audio_video_disabled = CHIAKI_VIDEO_DISABLED;
+		chiaki_connect_video_profile_preset(&connect_info.video_profile, CHIAKI_VIDEO_RESOLUTION_PRESET_360p, CHIAKI_VIDEO_FPS_PRESET_30);
+		CHIAKI_LOGI(log, "Mosbit: modo solo audio");
+	}
 
 	session = CHIAKI_NEW(AndroidChiakiSession);
 	if(!session)

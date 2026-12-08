@@ -59,6 +59,15 @@ class Preferences(context: Context)
 
 	private val resources = context.resources
 
+	// ===== Mosbit =====
+	val mosbitActivado get() = sharedPreferences.getBoolean("mosbit_activado", true)
+	val mosbitSoloAudio get() = sharedPreferences.getBoolean("mosbit_solo_audio", true)
+	val mosbitPasos get() = sharedPreferences.getInt("mosbit_pasos", 18)
+	val mosbitAlcance get() = sharedPreferences.getInt("mosbit_alcance", 40)
+	val mosbitBalas get() = sharedPreferences.getInt("mosbit_balas", 4)
+	val mosbitJuego get() = sharedPreferences.getInt("mosbit_juego", 12)
+	fun aplicarMosbit() = com.metallic.chiaki.lib.Mosbit.configurar(mosbitActivado, mosbitSoloAudio, mosbitPasos, mosbitAlcance, mosbitBalas, mosbitJuego)
+
 	val discoveryEnabledKey get() = resources.getString(R.string.preferences_discovery_enabled_key)
 	var discoveryEnabled
 		get() = sharedPreferences.getBoolean(discoveryEnabledKey, true)
