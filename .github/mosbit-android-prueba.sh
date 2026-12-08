@@ -2,6 +2,7 @@
 # Prueba de humo del APK de Mosbit PS5 en el emulador: instala, abre, revisa que no se cierre y toma capturas.
 set -u
 APK="$1"; OUT="$2"; mkdir -p "$OUT"; PKG=com.mosbit.ps5; FALLAS=0
+adb root > /dev/null 2>&1; sleep 3
 adb install -r "$APK" || { echo "FALLA: no se pudo instalar"; exit 1; }
 adb logcat -c
 adb shell am start -W -n $PKG/com.metallic.chiaki.main.MainActivity
@@ -17,5 +18,7 @@ grep -q "Mosbit activado" "$OUT/ajustes_ui.xml" && echo "OK: ajustes de Mosbit v
 # la libreria nativa con el motor carga (se nota por que la pantalla de ajustes ya uso Preferences; y por logcat sin UnsatisfiedLinkError)
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|UnsatisfiedLinkError|AndroidRuntime: Process: $PKG" "$OUT/logcat.txt"; then echo "FALLA: errores en logcat"; FALLAS=1; else echo "OK: sin cierres ni errores nativos en logcat"; fi
+grep -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60
+grep -E "DEBUG   :|libc    :.*Fatal" "$OUT/logcat.txt" | head -40
 echo "RESULTADO_FALLAS=$FALLAS" | tee "$OUT/resultado.txt"
 exit $FALLAS

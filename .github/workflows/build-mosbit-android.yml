@@ -6,7 +6,7 @@ on:
     branches: [ android ]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -69,3 +69,14 @@ jobs:
         with:
           name: Mosbit-PS5-Android
           path: salida/
+
+      - name: Publicar resultado en la rama apk-salida
+        if: always()
+        run: |
+          [ -d salida ] || exit 0
+          cp /tmp/mosbit-prueba.apk salida/ 2>/dev/null || true
+          cd salida
+          git init -q && git checkout -q -b apk-salida
+          git config user.name "mosbit-ci" && git config user.email "ci@mosbit.invalid"
+          git add -A && git commit -q -m "APK ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk-salida
