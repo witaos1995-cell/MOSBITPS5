@@ -477,6 +477,8 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 	chiaki_connect_info.packet_loss_max = connect_info.packet_loss_max;
 	chiaki_connect_info.auto_regist = connect_info.auto_regist;
 	chiaki_connect_info.audio_video_disabled = connect_info.audio_video_disabled;
+	// Mosbit: en solo audio la consola no recibe senal de control (asi funciona con la misma cuenta del jugador)
+	chiaki_connect_info.disable_controller = (connect_info.audio_video_disabled & CHIAKI_VIDEO_DISABLED) != 0;
 
 	dpad_touch_shortcut1 = connect_info.dpad_touch_shortcut1;
 	dpad_touch_shortcut2 = connect_info.dpad_touch_shortcut2;

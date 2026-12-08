@@ -289,15 +289,26 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 
 	err = chiaki_mutex_lock(&stream_connection->feedback_sender_mutex);
 	assert(err == CHIAKI_ERR_SUCCESS);
-	err = chiaki_feedback_sender_init(&stream_connection->feedback_sender, &stream_connection->takion);
-	if(err != CHIAKI_ERR_SUCCESS)
+	if(session->connect_info.disable_controller)
 	{
-		chiaki_mutex_unlock(&stream_connection->feedback_sender_mutex);
-		CHIAKI_LOGE(stream_connection->log, "StreamConnection failed to start Feedback Sender");
-		goto disconnect;
+		// Mosbit: modo solo audio sin control. No se arranca el envio del estado del control:
+		// la consola no recibe ningun "control quieto" que tape al DualSense del jugador (misma cuenta).
+		// La sesion sigue viva con el heartbeat; el microfono va por su propio canal.
+		stream_connection->feedback_sender_active = false;
+		CHIAKI_LOGI(stream_connection->log, "Mosbit: solo audio sin control (no se envia estado del control a la consola)");
 	}
-	stream_connection->feedback_sender_active = true;
-	chiaki_feedback_sender_set_controller_state(&stream_connection->feedback_sender, &session->controller_state);
+	else
+	{
+		err = chiaki_feedback_sender_init(&stream_connection->feedback_sender, &stream_connection->takion);
+		if(err != CHIAKI_ERR_SUCCESS)
+		{
+			chiaki_mutex_unlock(&stream_connection->feedback_sender_mutex);
+			CHIAKI_LOGE(stream_connection->log, "StreamConnection failed to start Feedback Sender");
+			goto disconnect;
+		}
+		stream_connection->feedback_sender_active = true;
+		chiaki_feedback_sender_set_controller_state(&stream_connection->feedback_sender, &session->controller_state);
+	}
 	chiaki_mutex_unlock(&stream_connection->feedback_sender_mutex);
 
 	stream_connection->state = STATE_IDLE;
@@ -326,8 +337,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 
 	err = chiaki_mutex_lock(&stream_connection->feedback_sender_mutex);
 	assert(err == CHIAKI_ERR_SUCCESS);
+	if(stream_connection->feedback_sender_active)
+		chiaki_feedback_sender_fini(&stream_connection->feedback_sender);
 	stream_connection->feedback_sender_active = false;
-	chiaki_feedback_sender_fini(&stream_connection->feedback_sender);
 	chiaki_mutex_unlock(&stream_connection->feedback_sender_mutex);
 
 	err = CHIAKI_ERR_SUCCESS;

@@ -3,10 +3,10 @@ name: Compilar Mosbit para Windows
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, audio-sin-control ]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-mosbit:
@@ -123,3 +123,30 @@ jobs:
           path: Mosbit-Instalador.exe
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publicar instalador en la rama win-salida
+        shell: bash
+        run: |
+          mkdir salida && cp Mosbit-Instalador.exe salida/ && cd salida
+          git init -q && git checkout -q -b win-salida
+          git config user.name "mosbit-ci" && git config user.email "ci@mosbit.invalid"
+          git add -A && git commit -q -m "Instalador ${GITHUB_SHA::7} (${GITHUB_REF_NAME})"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" win-salida
+
+  pruebas-lib:
+    name: Pruebas de la libreria (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Dependencias
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq protobuf-compiler python3-protobuf libssl-dev libopus-dev pkg-config ninja-build > /dev/null
+      - name: Compilar libreria y pruebas
+        run: |
+          cmake -S . -B b -G Ninja -DCHIAKI_ENABLE_GUI=OFF -DCHIAKI_ENABLE_CLI=OFF -DCHIAKI_ENABLE_TESTS=ON -DCHIAKI_ENABLE_FFMPEG_DECODER=OFF -DCHIAKI_ENABLE_STEAMDECK_NATIVE=OFF -DCHIAKI_ENABLE_SETSU=OFF -DCHIAKI_ENABLE_SPEEX=OFF -DCHIAKI_ENABLE_PI_DECODER=OFF -DCHIAKI_ENABLE_STEAM_SHORTCUT=OFF
+          cmake --build b
+      - name: Correr pruebas
+        run: ctest --test-dir b --output-on-failure
