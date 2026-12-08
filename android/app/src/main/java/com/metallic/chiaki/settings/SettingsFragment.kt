@@ -27,8 +27,12 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 		preferences.rumbleEnabledKey -> preferences.rumbleEnabled
 		preferences.motionEnabledKey -> preferences.motionEnabled
 		preferences.buttonHapticEnabledKey -> preferences.buttonHapticEnabled
-		else -> defValue
+		else -> if(key != null && key.startsWith("mosbit_")) preferences.mosbitGetBool(key, defValue) else defValue
 	}
+
+	// Mosbit: barras de ajuste del motor
+	override fun getInt(key: String?, defValue: Int) = if(key != null && key.startsWith("mosbit_")) preferences.mosbitGetInt(key, defValue) else defValue
+	override fun putInt(key: String?, value: Int) { if(key != null && key.startsWith("mosbit_")) preferences.mosbitPutInt(key, value) }
 
 	override fun putBoolean(key: String?, value: Boolean)
 	{
@@ -39,6 +43,7 @@ class DataStore(val preferences: Preferences): PreferenceDataStore()
 			preferences.rumbleEnabledKey -> preferences.rumbleEnabled = value
 			preferences.motionEnabledKey -> preferences.motionEnabled = value
 			preferences.buttonHapticEnabledKey -> preferences.buttonHapticEnabled = value
+			else -> if(key != null && key.startsWith("mosbit_")) preferences.mosbitPutBool(key, value)
 		}
 	}
 
