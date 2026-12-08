@@ -43,7 +43,7 @@ class MosbitAudioService : Service()
 		if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
 			nm.createNotificationChannel(NotificationChannel(CANAL, "Mosbit PS5", NotificationManager.IMPORTANCE_LOW))
 		val abrir = PendingIntent.getActivity(this, 0,
-			packageManager.getLaunchIntentForPackage(packageName)?.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED } ?: Intent(),
+			packageManager.getLaunchIntentForPackage(packageName)?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED) } ?: Intent(),
 			PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 		val n: Notification = NotificationCompat.Builder(this, CANAL)
 			.setSmallIcon(R.mipmap.ic_launcher)
